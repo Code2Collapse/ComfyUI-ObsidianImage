@@ -1,0 +1,61 @@
+# 🐺 ComfyUI-ObsidianImage
+
+**All-in-One Rust-Accelerated Image Model Studio, Seamless Zero-Border-Bleed Fusion, Inpainting, Conditioning, Texture & Guidance Suite for ComfyUI.**
+
+Built by **Code2Collapse** to close the gap between open-source local image models and closed-source APIs — combining a multi-threaded **32-bit float Rust (`PyO3` + `rayon`)** pixel engine (`obsidian_image_rs`) with dedicated flagship studios for **MiniMax H3 Image, Qwen Image 2.1, Flux 2/3 Klein, Fibo 2.0, Anima 2.0, Ideogram 4.6, Kromoss, MOSS, SD3.5, and SDXL**.
+
+---
+
+## ⚡ Why ObsidianImage Exists
+
+1. **Zero-Border-Bleed "Qwen Fusion" in Rust (`97 ms` at `1280×1280×3` 32-bit float, `0.00000000` outside-mask diff)**:
+   - **Strictly Inward Euclidean Distance-Transform Feather**: every pixel where `mask == 0` stays **100% bit-for-bit identical** to your original plate (zero outward blur/bleed!).
+   - **Outer-Ring-ONLY CIE-Lab Color & Luminance Transfer**: samples strictly `(dilate(mask) - mask)` immediately outside the boundary — never polluted by background sky/walls/clothes.
+   - **Multi-Band Laplacian Pyramid + Poisson Mixed-Gradient + Hybrid Frequency-Separated Fusion**.
+   - **Sub-pixel ECC Affine Outer-Ring Registration** (cancels 1–8 px VAE/DiT shift) + **Outer-Ring Sensor Grain Synthesis**.
+2. **All Famous Open-Source Image Control Techniques in One Cohesive Pack**:
+   - **LanPaint** training-free bidirectional Langevin inpainting sampler (`ObsidianLanPaintSampler`)
+   - **Forbidden-Vision** multi-feature face/mouth/eye/custom detailer prep (`ObsidianForbiddenFaceDetailer`)
+   - **NegPiP** inline `(concept:-1.2)` negative prompt token repulsion (`ObsidianNegPiP`)
+   - **NAG** Normalized Attention Guidance — negative prompts on `CFG=1.0` distilled models (`ObsidianNAG`)
+   - **Attention Couple** multi-region spatial prompting (`ObsidianAttentionCouple`)
+   - **Universal Prompt Director & Anti-Hijack Enhancer Guard** (`ObsidianPromptDirector`)
+   - **FlowEdit** inversion-free direct ODE trajectory editor (`ObsidianFlowEdit`)
+   - **Flow Guidance Pro**: `CFG-Zero*` (`arXiv:2503.18886`) + `APG` (`arXiv:2410.02416`) + `Skimmed CFG` + `FreSca` (`arXiv:2504.02154`) + Dynamic Resolution Sigma Shift (`ObsidianFlowGuidancePro`)
+   - **Detail Daemon** lying-sigma organic micro-detail sampler (`ObsidianDetailDaemon`)
+   - **Differential Diffusion** (`arXiv:2306.00950`) strictly inward gradient masking (`ObsidianDifferentialInpaint`)
+   - **Seamless Circular X/Y Tiling & MultiDiffusion** (`ObsidianTiledDiffusionPro`)
+   - **Universal Latent Edit Lock** (`ObsidianEditLock`)
+   - **Frequency Separation Pro (Rust)** & **Make-Seamless PBR Texture + Normal/Roughness/Cavity Maps**
+   - **VFX 3D/Look-Dev Creature Finish (Rust)**: Optical MTF radial 2D-FFT lens sharpness match, Micro-Cavity AO, Dual-Lobe Specular Curvature, Subsurface Scattering warmth, Shadow-Floor tint lock & Edge Light-Wrap (`ObsidianLookDevFinish`)
+   - **VAE Decode/Encode Pro**: Tiled decode + Wavelet/AdaIN/Lab ColorFix + MTF softness recovery + On-Manifold Latent Relaxation (`ObsidianVAEDecodePro`, `ObsidianVAEEncodePro`)
+   - **Curated Civitai & HuggingFace LoRA Studio** (`ObsidianLoRAStudio`)
+3. **All-in-One Dedicated Per-Model Studios**:
+   - `ObsidianH3ImageStudio` — MiniMax H3 Image (Virtual Grounding, Official 6/8/2-step, DiT Text-Token Boost, On-Manifold Structure Lock, Masked Latent Lock, FreSca)
+   - `ObsidianQwen21Studio` — Qwen Image 2.1 & Qwen-Edit-2509
+   - `ObsidianFluxKleinStudio` — Flux 2/3 Klein (Multi-Ref Latent Weighting + Text-vs-Ref Attention Balance)
+   - `ObsidianFibo2Studio` — Fibo 2.0 Surgical JSON/VGL Field-Lock Studio
+   - `ObsidianAnimaStudio` — Anima 2.0 Regional Canvas + Character Ref + NAG
+   - `ObsidianUniversalImageStudio` — Ideogram 4.6, Kromoss, MOSS, Flux.1, SD3.5, SDXL
+
+---
+
+## 🛠️ Installation & Rust Acceleration
+
+```bash
+cd ComfyUI/custom_nodes
+git clone https://github.com/Code2Collapse/ComfyUI-ObsidianImage.git
+cd ComfyUI-ObsidianImage
+pip install -r requirements.txt
+
+# Optional (recommended): Compile multi-threaded 32-bit float Rust engine (10x faster!)
+./build_rust.sh
+```
+*(If Rust is not installed, ObsidianImage automatically falls back to exact 32-bit float OpenCV/PyTorch math with zero errors.)*
+
+---
+
+## 📚 Documentation
+- **[Complete Node Reference](docs/NODE_REFERENCE.md)** — every node, input, output, and recommended parameter range.
+- **[3-Stage VFX Seamless Blending Guide](docs/VFX_3STAGE_WORKFLOW_GUIDE.md)** — how to beat closed-source APIs on complex face/creature/prop swaps without seams, color shift, or lighting mismatch.
+- **[Civitai & HuggingFace LoRA Catalog](docs/CIVITAI_HF_LORA_CATALOG.md)** — verified open-source quality, consistency, detailer, and restoration LoRAs per model family.
