@@ -16,6 +16,7 @@
 """
 from __future__ import annotations
 
+import logging
 import math
 from typing import Optional
 
@@ -374,7 +375,13 @@ class ObsidianLookDevFinish:
             m3 = m_roi[:, :, None]
             out[i, y0:y1, x0:x1] = torch.from_numpy(c_roi * (1.0 - m3) + work * m3).to(out.device)
 
-        return (out, f"ObsidianLookDevFinish | backend={'rust' if HAS_RUST else 'py'}, mtf={mtf_lens_match:.2f}, cav={cavity_ao:.2f}, sss={sss_strength:.2f}")
+        rep = f"ObsidianLookDevFinish | backend={'rust' if HAS_RUST else 'py'}, mtf={mtf_lens_match:.2f}, cav={cavity_ao:.2f}, sss={sss_strength:.2f}"
+        if not HAS_RUST and (cavity_ao > 0.0 or specular_breakup > 0.0 or sss_strength > 0.0):
+            # The Python fallback has no cavity AO / specular breakup / SSS stage (Rust-only); say so.
+            note = "cavity_ao, specular_breakup, sss_strength, sss_radius_px ignored (need the Rust build: build_rust.sh)"
+            logging.getLogger("ComfyUI-ObsidianImage").warning("[ObsidianLookDevFinish] %s", note)
+            rep += f" | WARNING: {note}"
+        return (out, rep)
 
 
 NODE_CLASS_MAPPINGS = {

@@ -37,7 +37,7 @@ try:
     import obsidian_image_rs  # noqa: F401
     _LOG.info("[ObsidianImage] Loaded %d nodes (Rust Rayon f32 engine: ACTIVE)", len(NODE_CLASS_MAPPINGS))
 except Exception:
-    _LOG.info("[ObsidianImage] Loaded %d nodes (Rust engine not built; using Python/OpenCV f32 fallback. Run ./build_rust.sh for 10x speedup.)", len(NODE_CLASS_MAPPINGS))
+    _LOG.info("[ObsidianImage] Loaded %d nodes (Rust engine not built; using Python/OpenCV f32 fallback. Run ./build_rust.sh to build it.)", len(NODE_CLASS_MAPPINGS))
 
 WEB_DIRECTORY = "./web"
 

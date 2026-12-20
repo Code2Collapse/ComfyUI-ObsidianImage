@@ -108,7 +108,8 @@ def _seamless_palette_blend_py(
     grain_strength: float = 0.85,
     seed: int = 1009,
 ) -> np.ndarray:
-    """Pure Python/OpenCV 32-bit float fallback identical to Rust obsidian_image_rs."""
+    """Pure Python/OpenCV 32-bit float fallback approximating Rust obsidian_image_rs (cv2 5x5-mask distance
+    transform vs the exact EDT in Rust, so results differ slightly; no parity test yet)."""
     h, w = mask.shape
     bin_mask = (mask > 0.5).astype(np.uint8)
     k_ring = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (ring_px * 2 + 1, ring_px * 2 + 1))

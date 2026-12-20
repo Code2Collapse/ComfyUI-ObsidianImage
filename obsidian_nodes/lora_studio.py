@@ -1,10 +1,10 @@
 """Obsidian Civitai & HuggingFace LoRA Studio — Curated Open-Source Quality/Layout/Restore Catalog & Stacker.
 
 Solves two real production gaps:
-1. Clean 6-slot Power LoRA Stacker with individual enable switches & strengths (works on H3-Image, Qwen 2.1,
+1. Clean 4-slot Power LoRA Stacker with individual enable switches & strengths (works on H3-Image, Qwen 2.1,
    Flux 3 Klein, Fibo 2, MOSS, SDXL, SD3.5).
 2. Built-in Curated Civitai + HuggingFace LoRA Preset Catalog (with exact recommended strengths, trigger notes,
-   auto-matching against your local `loras/` directory, and one-click optional HuggingFace auto-download!).
+   auto-matching against your local `loras/` directory; missing presets are listed with their source to download manually).
 """
 from __future__ import annotations
 
@@ -97,11 +97,16 @@ def _apply_lora_model_only(model, lora_rel_path: str, strength: float):
         return model, f"missing:{lora_rel_path}"
     lora = comfy.utils.load_torch_file(full, safe_load=True)
     m_out, _ = comfy.sd.load_lora_for_models(model, None, lora, float(strength), 0.0)
+    # A LoRA trained for another base model maps to zero keys of this one: report it, don't claim 'loaded'.
+    def _n_patches(mp):
+        return sum(len(v) for v in getattr(mp, "patches", {}).values())
+    if _n_patches(m_out) <= _n_patches(model):
+        return model, f"skipped:{os.path.basename(lora_rel_path)} (0 keys match this model, wrong base model?)"
     return m_out, f"loaded:{os.path.basename(lora_rel_path)}@{strength:.2f}"
 
 
 class ObsidianLoRAStudio:
-    """Curated Civitai/HF LoRA Preset Registry + 6-Slot Power LoRA Stacker."""
+    """Curated Civitai/HF LoRA Preset Registry + 4-Slot Power LoRA Stacker."""
 
     CATEGORY = CATEGORY
     FUNCTION = "apply"

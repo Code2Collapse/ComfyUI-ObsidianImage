@@ -1,13 +1,15 @@
 """Obsidian Conditioning & Attention Pro — NegPiP, NAG (Normalized Attention Guidance), Attention Couple & Prompt Director.
 
 1. ObsidianNegPiP:
-   - True Negative-Prompt-in-Prompt: parses inline negative weights `(concept:-1.2)` directly in your
-     positive prompt, encodes both the positive prompt and extracted negative concepts, and applies
-     orthogonal embedding repulsion (works on SDXL, Flux, Qwen, Fibo) + compiles positive exclusion
-     clauses for CFG=1.0 models!
+   - NegPiP-style inline negatives: parses inline negative weights `(concept:-1.2)` directly in your
+     positive prompt, encodes both the positive prompt and extracted negative concepts, and subtracts the
+     mean negative embedding direction from the positive embeddings + compiles positive exclusion clauses
+     for CFG=1.0 models. Note: this is embedding repulsion, not hako-mikan NegPiP (which negates the token
+     contribution inside cross-attention).
 2. ObsidianNAG:
-   - Normalized Attention Guidance (L1-norm clamped attention guidance) enabling real negative prompt
-     control even on CFG=1.0 distilled models (MiniMax H3 Image, Qwen 2.1, Flux Klein Distilled, Fibo Turbo).
+   - Normalized Attention Guidance (L1-norm clamped attention guidance) enabling negative prompt control on
+     CFG=1.0 distilled models whose blocks call core's attn1_output_patch (SD/SDXL, Flux-family blocks).
+     Other architectures (e.g. MiniMax H3 Image, Qwen 2.1, Fibo, Anima) are reported as unsupported and left unchanged.
 3. ObsidianAttentionCouple:
    - Mask-driven multi-region conditioning (Attention Couple / Regional Prompter) combining base prompt +
      up to 4 spatial regions cleanly with zero overlap seams.
@@ -17,6 +19,7 @@
 """
 from __future__ import annotations
 
+import inspect
 import json
 import re
 from typing import Optional
@@ -32,7 +35,7 @@ _NEG_TOKEN_RE = re.compile(r"\(([^():]+):\s*(-\d+(?:\.\d+)?)\)")
 
 
 class ObsidianNegPiP:
-    """True NegPiP: Inline `(concept:-1.2)` Negative Token Repulsion for Positive Conditioning."""
+    """NegPiP-style inline `(concept:-1.2)` negatives via embedding repulsion (not hako-mikan's cross-attention NegPiP)."""
 
     CATEGORY = CATEGORY
     FUNCTION = "encode"
@@ -101,6 +104,40 @@ class ObsidianNegPiP:
         return (pos_cond, neg_cond, pos_for_enc, neg_prompt)
 
 
+_ATTN1_SUPPORT_CACHE: dict = {}
+
+
+def _model_calls_attn1_output_patch(model_patcher) -> bool:
+    """True if some block class of the diffusion model reads ``attn1_output_patch`` (SD/SDXL
+    BasicTransformerBlock, Flux Double/SingleStreamBlock, Krea2 ...). Unknown -> True (keep old behaviour)."""
+    try:
+        dm = model_patcher.get_model_object("diffusion_model")
+    except Exception:
+        return True
+    seen_any = False
+    for cls in {type(mod) for mod in dm.modules()}:
+        if cls not in _ATTN1_SUPPORT_CACHE:
+            hit_cls = False
+            try:
+                # check the class and its bases (a subclass may inherit the forward that calls the patch)
+                for c in cls.__mro__:
+                    if c is object or c.__module__.startswith("torch."):
+                        continue
+                    if "attn1_output_patch" in inspect.getsource(c):
+                        hit_cls = True
+                        break
+                _ATTN1_SUPPORT_CACHE[cls] = hit_cls
+            except (OSError, TypeError):
+                _ATTN1_SUPPORT_CACHE[cls] = None
+        hit = _ATTN1_SUPPORT_CACHE[cls]
+        if hit is None:
+            return True
+        seen_any = True
+        if hit:
+            return True
+    return not seen_any
+
+
 class ObsidianNAG:
     """Normalized Attention Guidance (NAG) — Negative Prompt Control for CFG=1.0 Distilled Models."""
 
@@ -127,6 +164,10 @@ class ObsidianNAG:
 
     def patch(self, model, nag_scale: float, nag_alpha: float, nag_tau: float, start_percent: float, end_percent: float):
         m = model.clone()
+        if not _model_calls_attn1_output_patch(m):
+            # NAG hooks attn1_output_patch; this architecture never calls it, so the patch would do nothing
+            # while disable_model_cfg1_optimization() still doubled every step. Leave the model unchanged.
+            return (m, f"ObsidianNAG | unsupported on {type(m.model).__name__} (no attn1_output_patch hook): model unchanged")
         ms = m.get_model_object("model_sampling")
         sig_start = float(ms.percent_to_sigma(start_percent))
         sig_end = float(ms.percent_to_sigma(end_percent))

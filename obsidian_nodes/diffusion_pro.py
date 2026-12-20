@@ -22,8 +22,11 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 
+import comfy.model_management
 import comfy.model_sampling
+import comfy.sampler_helpers
 import comfy.samplers
+import comfy.utils
 
 CATEGORY = "🐺 C2C/Obsidian Image/Diffusion & Guidance"
 
@@ -86,7 +89,9 @@ class ObsidianFlowGuidancePro:
                     "Non-Distilled Photoreal (CFG 3.5 + Zero* + APG + FreSca — Flux Base / Qwen 2509 / Fibo)",
                     "High-CFG Anti-Burn (Skimmed CFG + APG + FreSca — SDXL / SD3.5)",
                     "Custom",
-                ], {"default": "Distilled CFG=1.0 Clean (FreSca Only — Qwen 2.1 / H3 / Klein Distilled)"}),
+                ], {"default": "Distilled CFG=1.0 Clean (FreSca Only — Qwen 2.1 / H3 / Klein Distilled)",
+                    "tooltip": "Every preset except 'Custom' sets CFG-Zero*/APG/Skimmed CFG/FreSca itself and ignores those sliders. "
+                               "Choose 'Custom' to use the slider values."}),
                 "dynamic_shift_mp": ("FLOAT", {"default": 0.0, "min": 0.0, "max": 16.0, "step": 0.25}),
                 "cfg_zero_star": ("BOOLEAN", {"default": False}),
                 "zero_init_steps": ("INT", {"default": 1, "min": 0, "max": 4, "step": 1}),
@@ -141,6 +146,16 @@ class ObsidianFlowGuidancePro:
             except Exception:
                 pass
 
+        # CFG=1 FreSca gate: flow schedules (sigma in [0, 1]) keep the absolute sigma < 0.80; other schedules
+        # (SDXL/SD1.5 sigmas up to ~14.6) use the same point of the schedule, 20 % in (= sigma 0.80 for shift-1 flow).
+        fresca_gate = 0.80
+        try:
+            ms_gate = m.get_model_object("model_sampling")
+            if not isinstance(ms_gate, comfy.model_sampling.CONST):
+                fresca_gate = float(ms_gate.percent_to_sigma(0.20))
+        except Exception:
+            pass
+
         state = {"step": 0, "prev_sig": None}
 
         def _post_cfg(args):
@@ -177,7 +192,7 @@ class ObsidianFlowGuidancePro:
                     g = _apg_project(g, cp, eta, nth)
                 g = _radial_fresca(g, flo, fhi, fcut)
                 return base_u + cs * g
-            elif sv < 0.80:
+            elif sv < fresca_gate:
                 return _radial_fresca(out, flo, fhi, fcut)
             return out
 
@@ -242,6 +257,10 @@ class ObsidianFlowEdit:
         device = comfy.model_management.get_torch_device()
         comfy.model_management.load_model_gpu(model)
         x_src = source_latent["samples"].clone().to(device)
+        # Edit in the model's latent space (Flux/SD3.5 shift+scale), like CFGGuider.inner_sample does.
+        latent_in = bool(torch.count_nonzero(x_src) > 0)
+        if latent_in:
+            x_src = model.model.process_latent_in(x_src)
         x_fe = x_src.clone()
 
         mask_t = None
@@ -268,39 +287,47 @@ class ObsidianFlowEdit:
         end_idx = max(start_idx + 1, int(steps) - int(n_min))
         s_in = x_src.new_ones([x_src.shape[0]])
 
-        # Prepare model wrappers once for direct predict_noise calls
-        from comfy.samplers import KSamplerX0Inverter
-        inner_src = guider_src.inner_model if hasattr(guider_src, "inner_model") else model.model
-        p_src = comfy.samplers.convert_cond(source_positive)
-        p_tgt = comfy.samplers.convert_cond(target_positive)
-        n_c = comfy.samplers.convert_cond(negative)
+        # Prepare conds once for direct sampling_function calls (convert_cond lives in comfy.sampler_helpers)
+        p_src = comfy.sampler_helpers.convert_cond(source_positive)
+        p_tgt = comfy.sampler_helpers.convert_cond(target_positive)
+        n_c = comfy.sampler_helpers.convert_cond(negative)
         p_src = comfy.samplers.encode_model_conds(model.model.extra_conds, p_src, x_src, device, "positive")
         p_tgt = comfy.samplers.encode_model_conds(model.model.extra_conds, p_tgt, x_src, device, "positive")
         n_c = comfy.samplers.encode_model_conds(model.model.extra_conds, n_c, x_src, device, "negative")
         m_opts = model.model_options
 
-        for i in range(start_idx, end_idx):
-            sig = sigmas[i]
-            sig_next = sigmas[i + 1]
-            dt = sig_next - sig
-            if float(sig) < 1e-5:
-                break
-            v_delta_acc = torch.zeros_like(x_src)
-            for _ in range(int(n_avg)):
-                eps = torch.randn(x_src.shape, generator=gen, device=device, dtype=x_src.dtype)
-                zt_src = (1.0 - sig) * x_src + sig * eps
-                zt_tgt = x_fe + zt_src - x_src
+        pbar = comfy.utils.ProgressBar(max(1, end_idx - start_idx))
+        # calc_cond_batch needs model.current_patcher; core sets it in pre_run and clears it in cleanup.
+        model.pre_run()
+        try:
+            for i in range(start_idx, end_idx):
+                comfy.model_management.throw_exception_if_processing_interrupted()
+                sig = sigmas[i]
+                sig_next = sigmas[i + 1]
+                dt = sig_next - sig
+                if float(sig) < 1e-5:
+                    break
+                v_delta_acc = torch.zeros_like(x_src)
+                for _ in range(int(n_avg)):
+                    eps = torch.randn(x_src.shape, generator=gen, device=device, dtype=x_src.dtype)
+                    zt_src = (1.0 - sig) * x_src + sig * eps
+                    zt_tgt = x_fe + zt_src - x_src
 
-                d_src = comfy.samplers.sampling_function(model.model, zt_src, sig * s_in, n_c, p_src, float(src_cfg), model_options=m_opts, seed=seed)
-                d_tgt = comfy.samplers.sampling_function(model.model, zt_tgt, sig * s_in, n_c, p_tgt, float(tgt_cfg), model_options=m_opts, seed=seed)
-                v_src = (zt_src - d_src) / sig.clamp_min(1e-5)
-                v_tgt = (zt_tgt - d_tgt) / sig.clamp_min(1e-5)
-                v_delta_acc = v_delta_acc + (v_tgt - v_src) / float(n_avg)
+                    d_src = comfy.samplers.sampling_function(model.model, zt_src, sig * s_in, n_c, p_src, float(src_cfg), model_options=m_opts, seed=seed)
+                    d_tgt = comfy.samplers.sampling_function(model.model, zt_tgt, sig * s_in, n_c, p_tgt, float(tgt_cfg), model_options=m_opts, seed=seed)
+                    v_src = (zt_src - d_src) / sig.clamp_min(1e-5)
+                    v_tgt = (zt_tgt - d_tgt) / sig.clamp_min(1e-5)
+                    v_delta_acc = v_delta_acc + (v_tgt - v_src) / float(n_avg)
 
-            if mask_t is not None:
-                v_delta_acc = v_delta_acc * mask_t
-            x_fe = x_fe + dt * v_delta_acc
+                if mask_t is not None:
+                    v_delta_acc = v_delta_acc * mask_t
+                x_fe = x_fe + dt * v_delta_acc
+                pbar.update(1)
+        finally:
+            model.cleanup()
 
+        if latent_in:
+            x_fe = model.model.process_latent_out(x_fe)
         rep = f"ObsidianFlowEdit | steps={steps} (active {start_idx}..{end_idx}), src_cfg={src_cfg}, tgt_cfg={tgt_cfg}, masked={mask_t is not None}"
         return ({"samples": x_fe.cpu()}, rep)
 
@@ -330,9 +357,12 @@ class ObsidianTiledDiffusionPro:
     def patch(self, model, tile_x: bool, tile_y: bool, apply_to_vae: bool, vae=None):
         m = model.clone()
 
-        def _patch_convs(root_module):
+        def _patch_convs(root_module, patcher=None, prefix=""):
+            # With a ModelPatcher the wrapped _conv_forward goes in as an object patch: core sets it only
+            # while THIS clone is loaded and restores the shared module when another clone loads, so other
+            # branches / later prompts using the same checkpoint or VAE are not affected.
             patched_cnt = 0
-            for mod in root_module.modules():
+            for name, mod in root_module.named_modules():
                 if isinstance(mod, nn.Conv2d) and (mod.padding[0] > 0 or mod.padding[1] > 0):
                     px, py = mod.padding[1], mod.padding[0]
                     orig_fwd = mod._conv_forward
@@ -349,12 +379,16 @@ class ObsidianTiledDiffusionPro:
                             x = F.pad(x, (0, 0, _py, _py), mode="constant", value=0.0)
                         return F.conv2d(x, weight, bias, self_m.stride, (0, 0), self_m.dilation, self_m.groups)
 
-                    mod._conv_forward = _wrap.__get__(mod, nn.Conv2d)
+                    bound = _wrap.__get__(mod, nn.Conv2d)
+                    if patcher is not None:
+                        patcher.add_object_patch(f"{prefix}{name}._conv_forward" if name else f"{prefix}_conv_forward".lstrip("."), bound)
+                    else:
+                        mod._conv_forward = bound  # legacy in-place path (core without VAE.clone)
                     patched_cnt += 1
             return patched_cnt
 
-        mcnt = _patch_convs(m.model.diffusion_model) if hasattr(m.model, "diffusion_model") else 0
-        # Also set native MiniMax H3 / DiT seamless_tiling transformer option!
+        mcnt = _patch_convs(m.model.diffusion_model, m, "diffusion_model.") if hasattr(m.model, "diffusion_model") else 0
+        # transformer_options['seamless_tiling'] is informational only: no file in core reads it.
         if tile_x or tile_y:
             to = m.model_options["transformer_options"] = m.model_options.get("transformer_options", {}).copy()
             to["seamless_tiling"] = (bool(tile_y), bool(tile_x))
@@ -362,7 +396,11 @@ class ObsidianTiledDiffusionPro:
         vcnt = 0
         out_vae = vae
         if vae is not None and apply_to_vae and hasattr(vae, "first_stage_model"):
-            vcnt = _patch_convs(vae.first_stage_model)
+            if hasattr(vae, "clone") and hasattr(vae, "patcher"):
+                out_vae = vae.clone()
+                vcnt = _patch_convs(out_vae.first_stage_model, out_vae.patcher, "")
+            else:
+                vcnt = _patch_convs(vae.first_stage_model)
 
         rep = f"ObsidianTiledDiffusionPro | tile_x={tile_x}, tile_y={tile_y}, model_convs={mcnt}, vae_convs={vcnt}"
         return (m, out_vae, rep)

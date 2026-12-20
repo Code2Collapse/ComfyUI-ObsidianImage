@@ -8,7 +8,7 @@
 2. ObsidianDifferentialInpaint:
    - Smooth gradient Differential Diffusion (arXiv:2306.00950) with inward/outward mask shaping + noise_mask wiring.
 3. ObsidianForbiddenFaceDetailer:
-   - Inspired by Forbidden-Vision / ADetailer++: detects target facial/mouth/eye/hand or custom masked regions,
+   - Inspired by Forbidden-Vision / ADetailer++: detects target facial/mouth/eye or custom masked regions (no hand detector),
      generates generous context crops with inward-feather masks, and stitches seamlessly via Rust 32-bit Fusion!
 """
 from __future__ import annotations
@@ -45,6 +45,10 @@ def _make_lanpaint_sampler(
         extra_args = {} if extra_args is None else dict(extra_args)
         denoise_mask = extra_args.get("denoise_mask", None)
         latent_image = extra_args.get("latent_image", None)
+        if latent_image is None:
+            # Core KSAMPLER.sample puts only denoise_mask into extra_args; the source latent lives on
+            # the KSamplerX0Inpaint wrapper passed in as `model` (comfy/samplers.py KSAMPLER.sample).
+            latent_image = getattr(model, "latent_image", None)
 
         # Fallback cleanly if no mask is present
         if denoise_mask is None or latent_image is None:
@@ -64,6 +68,16 @@ def _make_lanpaint_sampler(
         m = m.clamp(0.0, 1.0)
         src = latent_image.to(device=x.device, dtype=x.dtype)
         vel = torch.zeros_like(x)
+
+        # Known-region re-noise must follow the model's own forward process (core uses the same call in
+        # KSamplerX0Inpaint): flow models need (1-sigma)*src + sigma*noise, EPS models src + sigma*noise.
+        _base = getattr(getattr(model, "inner_model", None), "inner_model", None)
+
+        def _noisy_src(sig, x_cur):
+            noise = torch.randn_like(src)
+            if _base is not None and hasattr(_base, "scale_latent_inpaint"):
+                return _base.scale_latent_inpaint(x=x_cur, sigma=sig * s_in, noise=noise, latent_image=src, denoise_mask=m)
+            return src + noise * sig
 
         n_steps = len(sigmas) - 1
         for i in range(n_steps):
@@ -86,7 +100,7 @@ def _make_lanpaint_sampler(
                 vel = (1.0 - gamma) * vel + eta * score_dir * sigma + noise_k * sigma * 0.25
                 x_new = x + vel * 0.35
                 # Re-anchor known region to exact current noise level of src
-                known_noisy = src + torch.randn_like(src) * sigma
+                known_noisy = _noisy_src(sigma, x_new)
                 x = x_new * m + known_noisy * (1.0 - m)
 
             # Standard Euler / flow step to sigma_next
@@ -96,7 +110,7 @@ def _make_lanpaint_sampler(
             d = (x - denoised) / sigma.clamp_min(1e-6)
             x = x + d * dt
             if float(sigma_next) > 1e-5:
-                known_next = src + torch.randn_like(src) * sigma_next
+                known_next = _noisy_src(sigma_next, x)
                 x = x * m + known_next * (1.0 - m)
             else:
                 x = denoised * m + src * (1.0 - m)

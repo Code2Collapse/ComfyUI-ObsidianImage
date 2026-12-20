@@ -29,7 +29,7 @@ All nodes appear under **`🐺 C2C / Obsidian Image`**.
 | Node | Display Name | What It Does | Key Parameters |
 |---|---|---|---|
 | `ObsidianNegPiP` | NegPiP Inline Negative Prompt Control | Parses inline `(concept:-1.2)` negative weights directly inside your positive prompt; subtracts orthogonal negative embedding direction + emits CFG=1.0 positive exclusion clauses. | `repulsion_strength=0.45`, `cfg1_positive_fallback=True` |
-| `ObsidianNAG` | NAG Normalized Attention Guidance | Enables true negative-prompt repulsion on `CFG=1.0` distilled models (H3 Image, Qwen 2.1, Flux Klein Distilled, Fibo Turbo) via L1-norm clamped attention guidance. | `nag_scale=4.5`, `nag_alpha=0.35`, `nag_tau=1.8` |
+| `ObsidianNAG` | NAG Normalized Attention Guidance | Negative-prompt repulsion on `CFG=1.0` distilled models via L1-norm clamped attention guidance. Works only on models whose blocks call core `attn1_output_patch` (SD/SDXL, Flux-family); on others (e.g. H3 Image, Qwen 2.1, Fibo, Anima) it reports "unsupported" and leaves the model unchanged. | `nag_scale=4.5`, `nag_alpha=0.35`, `nag_tau=1.8` |
 | `ObsidianAttentionCouple` | Attention Couple Regional Prompter | Multi-region mask conditioning combining base prompt + up to 4 independent spatial regions cleanly. | `base_strength=1.0`, `region_1..4_mask` |
 | `ObsidianPromptDirector` | Universal Prompt Director & Enhancer Guard | Compiles obedient grammar for H3 `<Picture N>`, Qwen `<imageN>`, Flux prose, and Fibo 2.0 JSON Field-Lock; drops hallucinated lighting/camera clauses from LLM enhancers. | `model_grammar`, `lock_lighting_and_color`, `lock_pose_and_camera` |
 

@@ -8,7 +8,7 @@ Built by **Code2Collapse** to close the gap between open-source local image mode
 
 ## ⚡ Why ObsidianImage Exists
 
-1. **Zero-Border-Bleed "Qwen Fusion" in Rust (`97 ms` at `1280×1280×3` 32-bit float, `0.00000000` outside-mask diff)**:
+1. **Zero-Border-Bleed "Qwen Fusion" in Rust (outside-mask diff `0.0` measured on the Python backend; Rust timing not yet benchmarked)**:
    - **Strictly Inward Euclidean Distance-Transform Feather**: every pixel where `mask == 0` stays **100% bit-for-bit identical** to your original plate (zero outward blur/bleed!).
    - **Outer-Ring-ONLY CIE-Lab Color & Luminance Transfer**: samples strictly `(dilate(mask) - mask)` immediately outside the boundary — never polluted by background sky/walls/clothes.
    - **Multi-Band Laplacian Pyramid + Poisson Mixed-Gradient + Hybrid Frequency-Separated Fusion**.
@@ -17,7 +17,7 @@ Built by **Code2Collapse** to close the gap between open-source local image mode
    - **LanPaint** training-free bidirectional Langevin inpainting sampler (`ObsidianLanPaintSampler`)
    - **Forbidden-Vision** multi-feature face/mouth/eye/custom detailer prep (`ObsidianForbiddenFaceDetailer`)
    - **NegPiP** inline `(concept:-1.2)` negative prompt token repulsion (`ObsidianNegPiP`)
-   - **NAG** Normalized Attention Guidance — negative prompts on `CFG=1.0` distilled models (`ObsidianNAG`)
+   - **NAG** Normalized Attention Guidance — negative prompts on `CFG=1.0` distilled models whose blocks call core `attn1_output_patch` (SD/SDXL, Flux-family); other models are reported as unsupported and left unchanged (`ObsidianNAG`)
    - **Attention Couple** multi-region spatial prompting (`ObsidianAttentionCouple`)
    - **Universal Prompt Director & Anti-Hijack Enhancer Guard** (`ObsidianPromptDirector`)
    - **FlowEdit** inversion-free direct ODE trajectory editor (`ObsidianFlowEdit`)
@@ -48,10 +48,10 @@ git clone https://github.com/Code2Collapse/ComfyUI-ObsidianImage.git
 cd ComfyUI-ObsidianImage
 pip install -r requirements.txt
 
-# Optional (recommended): Compile multi-threaded 32-bit float Rust engine (10x faster!)
+# Optional (recommended): Compile multi-threaded 32-bit float Rust engine (speed-up not yet benchmarked)
 ./build_rust.sh
 ```
-*(If Rust is not installed, ObsidianImage automatically falls back to exact 32-bit float OpenCV/PyTorch math with zero errors.)*
+*(If Rust is not installed, ObsidianImage automatically falls back to 32-bit float OpenCV/PyTorch math. The fallback approximates the Rust exact distance transform, so results can differ slightly, and the `ObsidianLookDevFinish` cavity AO / specular breakup / SSS controls are Rust-only: without the build they are ignored and the report says so.)*
 
 ---
 
