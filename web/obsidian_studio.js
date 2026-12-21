@@ -14,7 +14,7 @@
  *      * Guidance & Sampling: FlowGuidancePro, LanPaintSampler, EditLock, FlowEdit,
  *        AttentionCouple, NAG, NegPiP, TiledDiffusionPro, VAEDecodePro, VAEEncodePro
  *
- * License: Apache-2.0
+ * License: GPL-3.0-only
  */
 import { app } from "../../scripts/app.js";
 
