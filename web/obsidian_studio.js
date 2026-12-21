@@ -562,9 +562,22 @@ const OBS_DECKS = {
     ObsidianFlowGuidancePro: {
         id: "obs_guidance", title: "Flow Guidance Stack", minW: 315, height: 102,
         presets: [
-            ["Distilled CFG 1", { preset: "Distilled CFG=1.0 Clean (FreSca Only — Qwen 2.1 / H3 / Klein Distilled)", cfg_zero_star: false, apg_enabled: false }],
-            ["Photoreal Base", { preset: "Non-Distilled Photoreal (CFG 3.5 + Zero* + APG + FreSca — Flux Base / Qwen 2509 / Fibo)", cfg_zero_star: true, apg_enabled: true }],
-            ["Anti-Burn SDXL", { preset: "High-CFG Anti-Burn (Skimmed CFG + APG + FreSca — SDXL / SD3.5)", apg_enabled: true }],
+            ["Distilled CFG 1", {
+                preset: "Distilled CFG=1.0 Clean (FreSca Only — Qwen 2.1 / H3 / Klein Distilled)",
+                cfg_zero_star: false, zero_init_steps: 0, apg_enabled: false, skimmed_cfg_strength: 0.0,
+                fresca_scale_low: 1.0, fresca_scale_high: 1.15, fresca_cutoff: 18,
+            }],
+            ["Photoreal Base", {
+                preset: "Non-Distilled Photoreal (CFG 3.5 + Zero* + APG + FreSca — Flux Base / Qwen 2509 / Fibo)",
+                cfg_zero_star: true, zero_init_steps: 1, apg_enabled: true, apg_eta: 0.25, apg_norm_threshold: 5.5,
+                skimmed_cfg_strength: 0.0, fresca_scale_low: 1.0, fresca_scale_high: 1.24, fresca_cutoff: 16,
+            }],
+            ["Anti-Burn SDXL", {
+                preset: "High-CFG Anti-Burn (Skimmed CFG + APG + FreSca — SDXL / SD3.5)",
+                cfg_zero_star: false, zero_init_steps: 0, apg_enabled: true, apg_eta: 0.30, apg_norm_threshold: 6.0,
+                skimmed_cfg_strength: 0.55, fresca_scale_low: 1.0, fresca_scale_high: 1.18, fresca_cutoff: 18,
+            }],
+            ["Custom", { preset: "Custom" }],
         ],
         toggles: [["cfg_zero_star", "CFG-Zero*"], ["apg_enabled", "APG"]],
     },
@@ -677,6 +690,48 @@ const OBS_BESPOKE = {
     ObsidianH3ImageStudio: attachH3ImageStudio,
 };
 
+function wireFlowGuidancePresetSync(node) {
+    const MAP = {
+        Distilled: {
+            cfg_zero_star: false, zero_init_steps: 0, apg_enabled: false, skimmed_cfg_strength: 0.0,
+            fresca_scale_low: 1.0, fresca_scale_high: 1.15, fresca_cutoff: 18,
+        },
+        "Non-Distilled": {
+            cfg_zero_star: true, zero_init_steps: 1, apg_enabled: true, apg_eta: 0.25, apg_norm_threshold: 5.5,
+            skimmed_cfg_strength: 0.0, fresca_scale_low: 1.0, fresca_scale_high: 1.24, fresca_cutoff: 16,
+        },
+        "High-CFG": {
+            cfg_zero_star: false, zero_init_steps: 0, apg_enabled: true, apg_eta: 0.30, apg_norm_threshold: 6.0,
+            skimmed_cfg_strength: 0.55, fresca_scale_low: 1.0, fresca_scale_high: 1.18, fresca_cutoff: 18,
+        },
+    };
+    let syncing = false;
+    watchW(node, "preset", (val) => {
+        if (syncing) return;
+        const s = String(val || "");
+        const key = Object.keys(MAP).find((k) => s.startsWith(k));
+        if (!key) return;
+        syncing = true;
+        try {
+            for (const [k, v] of Object.entries(MAP[key])) setW(node, k, v);
+        } finally {
+            syncing = false;
+        }
+    });
+    for (const field of [
+        "cfg_zero_star", "zero_init_steps", "apg_enabled", "apg_eta", "apg_norm_threshold",
+        "skimmed_cfg_strength", "fresca_scale_low", "fresca_scale_high", "fresca_cutoff",
+    ]) {
+        watchW(node, field, () => {
+            if (syncing) return;
+            if (String(getW(node, "preset")?.value || "") !== "Custom") {
+                syncing = true;
+                try { setW(node, "preset", "Custom"); } finally { syncing = false; }
+            }
+        });
+    }
+}
+
 app.registerExtension({
     name: "C2C.ObsidianImage.Studio",
     async beforeRegisterNodeDef(nodeType, nodeData) {
@@ -692,6 +747,7 @@ app.registerExtension({
             if (!this.bgcolor) this.bgcolor = theme.bgcolor;
             if (bespoke) bespoke(this);
             else if (deck) attachObsDeclarative(this, deck);
+            if (name === "ObsidianFlowGuidancePro") wireFlowGuidancePresetSync(this);
             return r;
         };
     },
