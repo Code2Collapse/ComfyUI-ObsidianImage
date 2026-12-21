@@ -6,6 +6,12 @@ Built by **Code2Collapse** to close the gap between open-source local image mode
 
 ---
 
+> **Recent changes**
+>
+> - 2026-12-21: FlowEdit runs again (bad core import removed, model latent space, progress bar); LanPaint Langevin steps now actually run and use flow-model noise; NAG reports "unsupported" and leaves the model unchanged on models without the attention hook; Tiled Diffusion no longer changes the shared checkpoint/VAE; LookDev warns when Rust-only controls are ignored; CFG=1 FreSca gate on SD/SDXL now at 20 % of the schedule (changes SD/SDXL output at CFG=1; flow models unchanged). Repo licensed GPL-3.0-only with NOTICE.md crediting ported ComfyUI core code.
+
+---
+
 ## ⚡ Why ObsidianImage Exists
 
 1. **Zero-Border-Bleed "Qwen Fusion" in Rust (outside-mask diff `0.0` measured on the Python backend; Rust timing not yet benchmarked)**:
