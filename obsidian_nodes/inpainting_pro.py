@@ -191,6 +191,8 @@ class ObsidianDifferentialInpaint:
         patched = model.clone()
         dstr = float(differential_strength)
         if dstr > 0.01:
+            # PORTED FROM: ComfyUI core comfy_extras/nodes_differential_diffusion.py (forward), GPL-3.0,
+            # Copyright comfyanonymous and ComfyUI contributors. Changes: strength blend. See NOTICE.md.
             def _diff_fn(sigma, denoise_mask, extra_options):
                 im = extra_options["model"]
                 step_sigmas = extra_options["sigmas"]

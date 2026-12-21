@@ -5,6 +5,7 @@ build-backend = "maturin"
 [project]
 name = "obsidian_image_rs"
 version = "1.0.0"
+license = { text = "GPL-3.0-only" }
 requires-python = ">=3.10"
 description = "Multi-threaded 32-bit float Rust pixel engine for ComfyUI-ObsidianImage"
 

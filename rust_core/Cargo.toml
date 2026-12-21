@@ -1,6 +1,7 @@
 [package]
 name = "obsidian_image_rs"
 version = "1.0.0"
+license = "GPL-3.0-only"
 edition = "2021"
 description = "Native multi-threaded 32-bit float Rust VFX & Image Fusion engine for ComfyUI-ObsidianImage"
 

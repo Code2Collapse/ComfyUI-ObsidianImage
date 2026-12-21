@@ -59,3 +59,8 @@ pip install -r requirements.txt
 - **[Complete Node Reference](docs/NODE_REFERENCE.md)** — every node, input, output, and recommended parameter range.
 - **[3-Stage VFX Seamless Blending Guide](docs/VFX_3STAGE_WORKFLOW_GUIDE.md)** — how to beat closed-source APIs on complex face/creature/prop swaps without seams, color shift, or lighting mismatch.
 - **[Civitai & HuggingFace LoRA Catalog](docs/CIVITAI_HF_LORA_CATALOG.md)** — verified open-source quality, consistency, detailer, and restoration LoRAs per model family.
+
+---
+
+## Licence
+GPL-3.0-only (see [LICENSE](LICENSE)). Some functions are ported from ComfyUI core (GPL-3.0); credits and third-party licences are listed in [NOTICE.md](NOTICE.md).

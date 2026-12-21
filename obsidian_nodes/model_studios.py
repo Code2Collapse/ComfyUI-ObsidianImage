@@ -317,6 +317,8 @@ class ObsidianQwen21Studio:
         if edit_mask is not None and differential_strength > 0.01:
             dstr = float(differential_strength)
 
+            # PORTED FROM: ComfyUI core comfy_extras/nodes_differential_diffusion.py (forward), GPL-3.0,
+            # Copyright comfyanonymous and ComfyUI contributors. Changes: strength blend. See NOTICE.md.
             def _diff_fn(sigma, dm, extra):
                 im = extra["model"]
                 ss = extra["sigmas"]

@@ -172,6 +172,8 @@ class ObsidianNAG:
         sig_start = float(ms.percent_to_sigma(start_percent))
         sig_end = float(ms.percent_to_sigma(end_percent))
 
+        # PORTED FROM: ComfyUI core comfy_extras/nodes_nag.py (nag_attention_output_patch), GPL-3.0,
+        # Copyright comfyanonymous and ComfyUI contributors. Changes: sigma gate enabled. See NOTICE.md.
         def _nag_attn1_patch(out, extra_options):
             cond_or_uncond = extra_options.get("cond_or_uncond", None)
             if not cond_or_uncond or not (1 in cond_or_uncond and 0 in cond_or_uncond):
